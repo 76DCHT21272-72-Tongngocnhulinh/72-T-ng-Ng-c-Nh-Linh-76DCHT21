@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LifeTrack - Quản Lý Mục Tiêu SMART &amp; Thói Quen Cá Nhân</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--p:#4f46e5;--ink:#1e1b4b;--mu:#64648b;--bg:#f5f5fc;--card:#fff;--line:#e4e4f4;--ok:#047857;--bad:#be123c}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font:15px/1.55 'Be Vietnam Pro',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{position:sticky;top:0;z-index:5;background:var(--p);color:#fff;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px max(16px,calc((100% - 1150px)/2))}
+header b{font-size:20px;font-weight:800}
+nav{display:flex;gap:14px;flex-wrap:wrap}
+nav a{color:#fff;text-decoration:none;font-weight:600}
+main{max-width:1180px;margin:auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stats div,section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 4px 16px #4f46e512}
+.stats strong{display:block;font-size:30px;color:var(--p);line-height:1.2}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.grid>*,.row>*{min-width:0}
+section{margin-bottom:16px;scroll-margin-top:100px}
+h2{font-size:19px;margin-bottom:10px}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--p);border-radius:10px;padding:7px 13px;cursor:pointer;transition:.2s}
+button:hover{transform:translateY(-1px);box-shadow:0 4px 10px #4f46e533}
+button.main,button.on{background:var(--p);color:#fff}
+button.del{color:var(--bad)}
+input,select,textarea{font:inherit;width:100%;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink)}
+:focus-visible{outline:3px solid #a5b4fc;outline-offset:1px}
+label{display:block;font-weight:600;margin-top:9px}
+.slider{display:grid;grid-template-columns:150px 1fr 24px;gap:8px;align-items:center}
+.slider input{padding:0;border:0;accent-color:var(--p)}
+.chart{position:relative;height:340px}
+.tip{background:#eef2ff;border-radius:12px;padding:12px;margin:12px 0}
+.tip p{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.item{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;overflow-wrap:anywhere}
+.item small{color:var(--mu);display:block}
+.done h3{text-decoration:line-through;color:var(--ok)}
+h3{font-size:16px}
+.bar{height:8px;background:var(--line);border-radius:9px;margin:8px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--p);transition:width .4s}
+.late{color:var(--bad);font-weight:600}
+.dots{display:flex;gap:8px;margin:8px 0;font-size:12px;text-align:center;color:var(--mu)}
+.dots i{display:block;width:22px;height:22px;border-radius:50%;border:2px solid #c7d2fe}
+.dots i.y{background:var(--p);border-color:var(--p)}
+#toasts{position:fixed;right:14px;bottom:14px;z-index:9;display:grid;gap:8px;max-width:calc(100% - 28px)}
+#toasts div{background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;animation:in .3s}
+@keyframes in{from{opacity:0;transform:translateY(10px)}}
+dialog{margin:auto;border:0;border-radius:16px;padding:20px;max-width:340px;color:var(--ink)}
+dialog::backdrop{background:#1e1b4b88}
+dialog .row{margin-top:14px;justify-content:flex-end}
+#qrBox{width:240px;max-width:100%;margin:12px auto}
+#qrBox img,#qrBox canvas{max-width:100%;height:auto}
+@media(max-width:850px){.grid{grid-template-columns:1fr}}
+@media(max-width:520px){.stats{grid-template-columns:1fr}.slider{grid-template-columns:115px 1fr 22px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><b>LifeTrack</b><nav><a href="#wheel">Bánh xe cuộc đời</a><a href="#smart">Mục tiêu SMART</a><a href="#habits">Thói quen</a></nav><span id="userBar" hidden><span id="who"></span> <button id="logout">Đăng xuất</button></span></header>
+<section id="login" style="max-width:380px;margin:30px auto" hidden>
+<h2>Đăng nhập LifeTrack</h2><p id="loginMsg" role="alert"></p>
+<div id="loginBox"><button class="main" id="google">Đăng nhập bằng Google</button>
+<label for="email">Email</label><input id="email" type="email" autocomplete="email">
+<label for="pass">Mật khẩu (từ 6 ký tự)</label><input id="pass" type="password" autocomplete="current-password">
+<div class="row" style="margin-top:12px"><button class="main" id="signin">Đăng nhập</button><button id="signup">Tạo tài khoản</button></div></div>
+</section>
+<main>
+<div class="stats">
+ <div>Điểm trung bình cuộc sống<strong id="sAvg"></strong><span>trên thang 10</span></div>
+ <div>Mục tiêu đang làm / hoàn thành<strong id="sGoal"></strong><span>mục tiêu</span></div>
+ <div>Streak cao nhất hiện tại<strong id="sStreak"></strong><span id="sBest"></span></div>
+</div>
+<div class="tools">
+ <button class="main" id="demo">Nạp dữ liệu mẫu</button>
+ <button id="exp">Xuất dữ liệu (.json)</button>
+ <button id="imp">Nhập dữ liệu (.json)</button>
+ <button id="qr">Mã QR</button>
+ <input type="file" id="file" accept=".json,application/json" hidden>
+</div>
+<div class="grid">
+ <section id="wheel">
+  <h2>Bánh xe cuộc đời</h2>
+  <div id="sliders"></div>
+  <div class="chart"><canvas id="radar" aria-label="Biểu đồ radar 8 lĩnh vực"></canvas></div>
+  <div class="tip" id="tip"></div>
+ </section>
+ <div>
+  <section id="smart">
+   <h2 id="formTitle">Thiết lập mục tiêu SMART</h2>
+   <label for="area">Lĩnh vực liên quan</label><select id="area"></select>
+   <label for="s">S – Mục tiêu cụ thể</label><input id="s" maxlength="200" placeholder="VD: Đạt IELTS 6.5">
+   <label for="m">M – Con số đo lường</label><input id="m" maxlength="200" placeholder="VD: 4 đề thi thử mỗi tháng, đạt 6.5">
+   <label for="a">A – Hành động thực tế</label><textarea id="a" rows="2" maxlength="500" placeholder="VD: Học 45 phút mỗi tối, từ thứ 2 đến thứ 6"></textarea>
+   <label for="r">R – Lý do / Ý nghĩa</label><textarea id="r" rows="2" maxlength="500" placeholder="VD: Mở ra cơ hội học bổng và việc làm"></textarea>
+   <label for="t">T – Hạn chót</label><input type="date" id="t">
+   <div class="row" style="margin-top:12px"><button class="main" id="save">Thêm mục tiêu</button><button id="cancel" hidden>Hủy sửa</button></div>
+  </section>
+  <section>
+   <h2>Danh sách mục tiêu</h2>
+   <div class="row" id="filters"><button data-f="all" class="on">Tất cả</button><button data-f="doing">Đang làm</button><button data-f="done">Hoàn thành</button></div>
+   <div id="goals"></div>
+  </section>
+ </div>
+</div>
+<section id="habits">
+ <h2>Theo dõi thói quen hằng ngày</h2>
+ <div class="row"><input id="hName" maxlength="100" placeholder="VD: Đọc sách 20 phút" style="flex:1"><button class="main" id="hAdd">Thêm thói quen</button></div>
+ <div id="habitList"></div>
+</section>
+<section id="history" hidden><h2>Lịch sử đăng nhập (10 lần gần nhất)</h2><div id="logList"></div></section>
+</main>
+<div id="toasts" role="status"></div>
+<dialog id="dlg"><p id="dlgText"></p><div class="row"><button id="no">Hủy</button><button class="main" id="yes">Đồng ý</button></div></dialog>
+<dialog id="qrDlg"><h2>Mã QR của trang</h2>
+<label for="qrUrl">Đường link sau khi deploy</label><input id="qrUrl" type="url" placeholder="https://ten-ban.github.io/lifetrack/">
+<div id="qrBox"></div>
+<div class="row"><button id="qrClose">Đóng</button><button class="main" id="qrSave">Tải ảnh PNG</button></div></dialog>
+<script>
+'use strict';
+/* DÁN firebaseConfig CỦA BẠN VÀO ĐÂY (thay cả khối này) */
+const firebaseConfig={
+ apiKey:"DAN_API_KEY",
+ authDomain:"DAN_PROJECT.firebaseapp.com",
+ projectId:"DAN_PROJECT_ID",
+ appId:"DAN_APP_ID"
+};
+const cloud=!firebaseConfig.apiKey.startsWith('DAN_');
+let db=null,auth=null,user=null,ready=false,timer=null,unsub=null;
+const AREAS=['Sức khỏe','Sự nghiệp / Học tập','Tài chính','Phát triển bản thân','Gia đình','Mối quan hệ','Giải trí','Cộng đồng'];
+/* Gợi ý theo lĩnh vực: S, M, A, R */
+const IDEAS=[
+['Cải thiện thể lực','Tập 3 buổi/tuần, mỗi buổi 30 phút','Đi bộ hoặc chạy vào thứ 2, 4, 6','Có đủ năng lượng để học và làm việc'],
+['Nâng cao một kỹ năng chuyên môn','Hoàn thành 1 khóa học và 1 dự án','Học 45 phút mỗi ngày','Tăng cơ hội việc làm'],
+['Xây dựng quỹ dự phòng','Tiết kiệm 1.000.000đ trong 1 tháng','Ghi chép chi tiêu mỗi tối','Chủ động khi có việc phát sinh'],
+['Hình thành thói quen đọc','Đọc xong 1 cuốn sách','Đọc 20 trang trước khi ngủ','Mở rộng hiểu biết'],
+['Gắn kết với gia đình','Gọi hoặc ăn cùng gia đình 3 lần/tuần','Đặt lịch cố định','Gia đình là chỗ dựa quan trọng'],
+['Kết nối lại với bạn bè','Gặp 1 người bạn mỗi tuần','Chủ động nhắn tin và hẹn trước','Nuôi dưỡng các mối quan hệ'],
+['Dành thời gian thư giãn lành mạnh','2 giờ cho sở thích mỗi tuần','Xếp lịch vào cuối tuần','Tái tạo năng lượng'],
+['Đóng góp cho cộng đồng','Tham gia 1 hoạt động tình nguyện','Đăng ký qua đoàn/câu lạc bộ','Sống có ích và mở rộng kết nối']];
+const KEY='lifetrack-v2',$=id=>document.getElementById(id);
+const ymd=(d=new Date())=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const day=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
+const num=s=>Date.parse(s+'T00:00:00Z')/864e5;
+const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(num(s))&&new Date(num(s)*864e5).toISOString().startsWith(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const blank=()=>({wheel:Array(8).fill(5),goals:[],habits:[]});
+
+/* Làm sạch mọi dữ liệu đọc từ LocalStorage hoặc file */
+function clean(d){
+ if(!d||typeof d!=='object'||!Array.isArray(d.wheel)||!Array.isArray(d.goals)||!Array.isArray(d.habits))throw Error('Sai cấu trúc');
+ const txt=v=>typeof v==='string'?v.slice(0,500):'';
+ const id=v=>/^[\w-]+$/.test(v)?String(v):uid();
+ return{
+  wheel:AREAS.map((_,i)=>Math.min(10,Math.max(1,Math.round(Number(d.wheel[i])||5)))),
+  goals:d.goals.filter(g=>g&&txt(g.s)&&isDate(g.t)).map(g=>({id:id(g.id),area:AREAS[g.area]?Number(g.area):0,s:txt(g.s),m:txt(g.m),a:txt(g.a),r:txt(g.r),t:g.t,c:isDate(g.c)?g.c:ymd(),done:g.done===true})),
+  habits:d.habits.filter(h=>h&&txt(h.name)).map(h=>({id:id(h.id),name:txt(h.name),completedDates:[...new Set((Array.isArray(h.completedDates)?h.completedDates:[]).filter(isDate))].sort()}))
+ };
+}
+function toast(msg){const e=document.createElement('div');e.textContent=msg;$('toasts').append(e);setTimeout(()=>e.remove(),3000)}
+let state=blank(),editing=null,filter='all',today=ymd(),chart=null;
+function load(){
+ let raw=null;
+ try{raw=localStorage.getItem(KEY);if(raw)state=clean(JSON.parse(raw))}
+ catch(e){
+  try{if(raw)localStorage.setItem(KEY+'-hong',raw)}catch(_){}
+  toast('Không đọc được dữ liệu cũ, đã mở bản trống');
+ }
+}
+/* Ghi dữ liệu của người đang đăng nhập lên Firestore */
+function flush(){
+ if(!timer)return Promise.resolve();
+ clearTimeout(timer);timer=null;
+ return db.doc('users/'+user.uid).set({data:JSON.stringify(state)},{merge:true}).catch(()=>toast('Không lưu được lên Firebase'));
+}
+function save(){
+ if(cloud){if(ready){clearTimeout(timer);timer=setTimeout(flush,500)}return}
+ try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){toast('Trình duyệt không lưu được, hãy xuất file JSON')}
+}
+function ask(text,ok){$('dlgText').textContent=text;$('yes').onclick=()=>{$('dlg').close();ok()};$('dlg').showModal()}
+$('no').onclick=()=>$('dlg').close();
+
+/* Streak: chuỗi ngày liên tiếp tính đến hôm nay hoặc hôm qua */
+function streak(h){
+ const set=new Set(h.completedDates);
+ let i=set.has(day(0))?0:-1,n=0;
+ while(set.has(day(i-n)))n++;
+ return n;
+}
+function best(h){
+ let max=0,run=0,prev=null;
+ for(const d of h.completedDates){if(d>ymd())break;run=prev!==null&&num(d)-prev===1?run+1:1;prev=num(d);max=Math.max(max,run)}
+ return max;
+}
+function stats(){
+ const done=state.goals.filter(g=>g.done).length;
+ $('sAvg').textContent=(state.wheel.reduce((a,b)=>a+b,0)/8).toFixed(1);
+ $('sGoal').textContent=`${state.goals.length-done} / ${done}`;
+ $('sStreak').textContent=Math.max(0,...state.habits.map(streak))+' ngày';
+ $('sBest').textContent=`Kỷ lục: ${Math.max(0,...state.habits.map(best))} ngày`;
+}
+function wheelView(){
+ state.wheel.forEach((v,i)=>{$('w'+i).value=v;$('v'+i).textContent=v});
+ if(chart){chart.data.datasets[0].data=[...state.wheel];chart.update()}
+ const low=state.wheel.map((v,i)=>[v,i]).sort((a,b)=>a[0]-b[0]).slice(0,2);
+ $('tip').innerHTML='<b>2 lĩnh vực nên ưu tiên</b>'+low.map(([v,i])=>`<p><span>${AREAS[i]}: <b>${v}/10</b></span><button data-idea="${i}">Tạo mục tiêu SMART cho lĩnh vực này</button></p>`).join('');
+}
+function goalView(){
+ const list=state.goals.filter(g=>filter==='all'||g.done===(filter==='done')).sort((a,b)=>a.done-b.done||a.t.localeCompare(b.t));
+ $('goals').innerHTML=list.map(g=>{
+  const left=num(g.t)-num(ymd()),total=Math.max(1,num(g.t)-num(g.c));
+  const pct=g.done?100:Math.max(0,Math.min(100,left/total*100));
+  const when=g.done?'Đã hoàn thành':left<0?`Quá hạn ${-left} ngày`:left===0?'Hạn chót là hôm nay':`Còn ${left} ngày`;
+  return `<article class="item ${g.done?'done':''}" data-id="${g.id}"><small>${AREAS[g.area]}</small><h3>${esc(g.s)}</h3>
+  <small>Đo lường: ${esc(g.m)}</small><small>Hành động: ${esc(g.a)}</small><small>Ý nghĩa: ${esc(g.r)}</small>
+  <div class="bar"><i style="width:${pct}%"></i></div>
+  <p class="${!g.done&&left<0?'late':''}">${when} (hạn ${g.t.split('-').reverse().join('/')})</p>
+  <div class="row"><button data-act="done">${g.done?'Làm lại':'Hoàn thành'}</button><button data-act="edit">Sửa</button><button class="del" data-act="del">Xóa</button></div></article>`;
+ }).join('')||'<p class="item">Chưa có mục tiêu nào ở mục này. Hãy thêm ở form phía trên.</p>';
+}
+function habitView(){
+ $('habitList').innerHTML=state.habits.map(h=>{
+  const on=h.completedDates.includes(ymd());
+  const dots=[-6,-5,-4,-3,-2,-1,0].map(n=>{const d=day(n),w=new Date(d+'T12:00').getDay(),y=h.completedDates.includes(d);return `<span title="${d}: ${y?'đã làm':'chưa làm'}"><i class="${y?'y':''}"></i>${w?'T'+(w+1):'CN'}</span>`}).join('');
+  return `<article class="item" data-id="${h.id}"><h3>${esc(h.name)}</h3><small>Streak: ${streak(h)} ngày, kỷ lục ${best(h)} ngày</small><div class="dots">${dots}</div>
+  <div class="row"><button data-act="tick" class="${on?'on':''}" aria-pressed="${on}">${on?'✓ Đã làm hôm nay':'Đánh dấu hôm nay'}</button><button class="del" data-act="del">Xóa</button></div></article>`;
+ }).join('')||'<p class="item">Chưa có thói quen nào. Thêm một việc nhỏ bạn muốn làm mỗi ngày.</p>';
+}
+function render(){wheelView();goalView();habitView();stats()}
+function resetForm(){
+ editing=null;['s','m','a','r','t'].forEach(k=>$(k).value='');
+ $('area').value=0;$('t').min=ymd();
+ $('formTitle').textContent='Thiết lập mục tiêu SMART';$('save').textContent='Thêm mục tiêu';$('cancel').hidden=true;
+}
+function toForm(g){['area','s','m','a','r','t'].forEach(k=>$(k).value=g[k]);$('smart').scrollIntoView();$('s').focus({preventScroll:true})}
+
+$('area').innerHTML=AREAS.map((a,i)=>`<option value="${i}">${a}</option>`).join('');
+$('sliders').innerHTML=AREAS.map((a,i)=>`<div class="slider"><label for="w${i}" style="margin:0">${a}</label><input type="range" min="1" max="10" id="w${i}" data-i="${i}"><b id="v${i}"></b></div>`).join('');
+$('sliders').oninput=e=>{state.wheel[e.target.dataset.i]=Number(e.target.value);save();wheelView();stats()};
+$('tip').onclick=e=>{
+ const i=e.target.dataset.idea;if(i===undefined)return;
+ resetForm();const [s,m,a,r]=IDEAS[i];toForm({area:i,s,m,a,r,t:day(30)});
+ toast('Đã điền gợi ý, hãy chỉnh lại rồi bấm Thêm mục tiêu');
+};
+$('save').onclick=()=>{
+ const g={area:Number($('area').value)};
+ for(const k of ['s','m','a','r','t']){g[k]=$(k).value.trim();if(!g[k]){$(k).focus();return toast('Hãy điền đủ 5 mục S, M, A, R, T')}}
+ const old=state.goals.find(x=>x.id===editing);
+ if(!isDate(g.t)||(g.t<ymd()&&g.t!==old?.t)){$('t').focus();return toast('Hạn chót không được ở trong quá khứ')}
+ if(old)Object.assign(old,g);else state.goals.push({...g,id:uid(),c:ymd(),done:false});
+ save();resetForm();goalView();stats();toast(old?'Đã cập nhật mục tiêu':'Đã thêm mục tiêu');
+};
+$('cancel').onclick=resetForm;
+$('filters').onclick=e=>{
+ if(!e.target.dataset.f)return;filter=e.target.dataset.f;
+ [...$('filters').children].forEach(b=>b.classList.toggle('on',b===e.target));goalView();
+};
+$('goals').onclick=e=>{
+ const act=e.target.dataset.act;if(!act)return;
+ const g=state.goals.find(x=>x.id===e.target.closest('article').dataset.id);if(!g)return;
+ if(act==='done'){g.done=!g.done;save();goalView();stats();toast(g.done?'Chúc mừng, bạn đã hoàn thành mục tiêu!':'Đã chuyển về đang làm')}
+ if(act==='edit'){resetForm();editing=g.id;$('t').min=g.t<ymd()?g.t:ymd();$('formTitle').textContent='Sửa mục tiêu';$('save').textContent='Lưu thay đổi';$('cancel').hidden=false;toForm(g)}
+ if(act==='del')ask(`Xóa mục tiêu “${g.s}”?`,()=>{state.goals=state.goals.filter(x=>x!==g);if(editing===g.id)resetForm();save();goalView();stats();toast('Đã xóa mục tiêu')});
+};
+function addHabit(){
+ const name=$('hName').value.trim();if(!name)return toast('Hãy nhập tên thói quen');
+ state.habits.push({id:uid(),name,completedDates:[]});$('hName').value='';save();habitView();stats();toast('Đã thêm thói quen');
+}
+$('hAdd').onclick=addHabit;
+$('hName').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)addHabit()};
+$('habitList').onclick=e=>{
+ const act=e.target.dataset.act;if(!act)return;
+ const h=state.habits.find(x=>x.id===e.target.closest('article').dataset.id);if(!h)return;
+ if(act==='tick'){
+  const d=ymd(),has=h.completedDates.includes(d);
+  h.completedDates=has?h.completedDates.filter(x=>x!==d):[...h.completedDates,d].sort();
+  save();habitView();stats();toast(has?'Đã bỏ đánh dấu hôm nay':'Đã hoàn thành hôm nay');
+ }else ask(`Xóa thói quen “${h.name}” và toàn bộ lịch sử?`,()=>{state.habits=state.habits.filter(x=>x!==h);save();habitView();stats();toast('Đã xóa thói quen')});
+};
+function replace(data,msg){state=data;resetForm();save();render();toast(msg)}
+$('demo').onclick=()=>ask('Dữ liệu mẫu sẽ thay thế dữ liệu hiện tại. Hãy xuất file trước nếu cần giữ.',()=>{
+ const goal=(area,t,done)=>{const [s,m,a,r]=IDEAS[area];return{id:uid(),area,s,m,a,r,t:day(t),c:day(-15),done}};
+ const habit=(name,ds)=>({id:uid(),name,completedDates:ds.map(day).sort()});
+ replace({wheel:[5,7,4,6,8,7,3,5],goals:[goal(2,25,false),goal(1,60,false),goal(3,5,true)],
+  habits:[habit('Đọc sách 20 phút',[-6,-5,-4,-3,-2,-1]),habit('Tập thể dục',[-5,-3,-2,-1,0]),habit('Ghi chép chi tiêu',[-4,-1])]},'Đã nạp dữ liệu mẫu');
+});
+$('exp').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download=`lifetrack-${ymd()}.json`;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Đã xuất file sao lưu');
+};
+$('imp').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const data=clean(JSON.parse(await f.text()));ask('Thay thế dữ liệu hiện tại bằng dữ liệu trong file?',()=>replace(data,'Đã nhập dữ liệu'))}
+ catch(err){toast('File không hợp lệ, hãy chọn file JSON xuất từ LifeTrack')}
+};
+/* Mã QR: tự lấy link đang mở, hoặc dán link đã deploy */
+function drawQR(){
+ const url=$('qrUrl').value.trim(),box=$('qrBox');box.innerHTML='';
+ if(!/^https?:\/\/\S+$/i.test(url)){box.textContent='Dán đường link bắt đầu bằng https:// để tạo mã.';return}
+ if(!window.QRCode){box.textContent='Không tải được thư viện QR, hãy kiểm tra mạng.';return}
+ try{new QRCode(box,{text:url,width:240,height:240,correctLevel:QRCode.CorrectLevel.M})}
+ catch(e){box.textContent='Link quá dài để tạo mã QR.'}
+}
+$('qr').onclick=()=>{
+ if(!$('qrUrl').value&&location.protocol.startsWith('http'))$('qrUrl').value=location.href.split('#')[0];
+ drawQR();$('qrDlg').showModal();
+};
+$('qrUrl').oninput=drawQR;
+$('qrClose').onclick=()=>$('qrDlg').close();
+$('qrSave').onclick=()=>{
+ const src=$('qrBox').querySelector('canvas');if(!src)return toast('Chưa có mã QR để tải');
+ const c=document.createElement('canvas'),x=c.getContext('2d');c.width=c.height=src.width+64;
+ x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(src,32,32);
+ const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download='lifetrack-qr.png';document.body.append(a);a.click();a.remove();
+ toast('Đã tải mã QR');
+};
+/* Qua ngày mới hoặc sửa ở tab khác thì cập nhật lại */
+function newDay(){if(ymd()!==today){today=ymd();if(!editing)$('t').min=today;render()}}
+setInterval(newDay,30000);
+document.addEventListener('visibilitychange',newDay);
+addEventListener('storage',e=>{if(!cloud&&e.key===KEY){load();resetForm();render()}});
+
+if(!cloud)load();
+if(window.Chart){
+ chart=new Chart($('radar'),{type:'radar',data:{labels:AREAS,datasets:[{label:'Điểm',data:[...state.wheel],backgroundColor:'#4f46e533',borderColor:'#4f46e5',pointBackgroundColor:'#4f46e5'}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{r:{min:0,max:10,ticks:{stepSize:2},pointLabels:{callback:l=>l.split(' / ')}}}}});
+}else toast('Không tải được biểu đồ, hãy kiểm tra mạng');
+resetForm();render();
+
+/* ===== Đăng nhập Firebase ===== */
+const q=sel=>document.querySelector(sel);
+function gate(msg,form){q('main').hidden=true;$('login').hidden=false;$('loginMsg').textContent=msg;$('loginBox').hidden=!form}
+function fail(e){
+ const map={'auth/invalid-credential':'Sai email hoặc mật khẩu.','auth/email-already-in-use':'Email này đã có tài khoản.','auth/weak-password':'Mật khẩu cần từ 6 ký tự.','auth/invalid-email':'Email không hợp lệ.','auth/unauthorized-domain':'Tên miền chưa được thêm vào Authorized domains.','auth/popup-blocked':'Trình duyệt đã chặn cửa sổ đăng nhập.'};
+ $('loginMsg').textContent=map[e.code]||'Không đăng nhập được: '+(e.code||e.message);
+}
+/* Chỉ ghi khi người dùng thực sự đăng nhập, không ghi khi tải lại trang */
+function record(cred,method){
+ const u=cred.user,ref=db.doc('users/'+u.uid),at=firebase.firestore.FieldValue.serverTimestamp();
+ ref.set({name:u.displayName||'',email:u.email||'',lastLogin:at},{merge:true}).catch(()=>{});
+ ref.collection('logins').add({at,method,device:navigator.userAgent.slice(0,200)}).catch(()=>toast('Không ghi được lịch sử đăng nhập'));
+}
+async function onUser(u){
+ ready=false;clearTimeout(timer);timer=null;if(unsub){unsub();unsub=null}
+ user=u;state=blank();$('logList').textContent='';$('dlg').close();resetForm();render();
+ $('userBar').hidden=!u;
+ if(!u)return gate('',true);
+ $('who').textContent=u.displayName||u.email;gate('Đang tải dữ liệu...',false);
+ try{
+  const snap=await db.doc('users/'+u.uid).get();
+  if(user!==u)return;
+  const raw=snap.data()?.data;if(raw)state=clean(JSON.parse(raw));
+ }catch(e){if(user===u)gate('Không tải được dữ liệu. Kiểm tra mạng và quy tắc Firestore rồi tải lại trang.',false);return}
+ ready=true;$('login').hidden=true;q('main').hidden=false;$('history').hidden=false;render();
+ unsub=db.collection(`users/${u.uid}/logins`).orderBy('at','desc').limit(10).onSnapshot(list=>{
+  $('logList').replaceChildren(...list.docs.map(d=>{
+   const x=d.data({serverTimestamps:'estimate'}),el=document.createElement('p');el.className='item';
+   el.textContent=`${x.at.toDate().toLocaleString('vi-VN')} · ${x.method} · ${x.device}`;return el;
+  }));
+ },()=>{$('logList').textContent='Không tải được lịch sử.'});
+}
+if(cloud){
+ if(!window.firebase?.firestore)gate('Không tải được Firebase, hãy kiểm tra mạng rồi tải lại trang.',false);
+ else{
+  firebase.initializeApp(firebaseConfig);auth=firebase.auth();db=firebase.firestore();
+  gate('Đang kiểm tra đăng nhập...',false);auth.onAuthStateChanged(onUser);
+  $('google').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).then(c=>record(c,'Google')).catch(fail);
+  const byEmail=(fn,method)=>auth[fn]($('email').value.trim(),$('pass').value).then(c=>{$('pass').value='';record(c,method)}).catch(fail);
+  $('signin').onclick=()=>byEmail('signInWithEmailAndPassword','Email');
+  $('signup').onclick=()=>byEmail('createUserWithEmailAndPassword','Đăng ký email');
+  $('pass').onkeydown=e=>{if(e.key==='Enter')$('signin').click()};
+  $('logout').onclick=async()=>{await Promise.race([flush(),new Promise(r=>setTimeout(r,3000))]);auth.signOut()};
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+ }
+}
+</script>
+</body>
+</html>
